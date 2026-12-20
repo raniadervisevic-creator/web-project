@@ -8,7 +8,7 @@
  *   title    browser tab title
  *   init     function(params) run after the HTML is inserted
  *   auth     true = must be logged in
- *   role     'admin' = must have that role
+ *   roles    ['admin', 'teacher'] = must have one of these roles
  *   guest    true = only for logged-out users (login/register)
  *   layout   'dashboard' = wrap the view in views/layouts/dashboard.html
  */
@@ -24,7 +24,7 @@ const Router = {
     enrollments: { view: 'enrollments', title: 'Enrollments',    init: p => ParentPages.enrollments(p), auth: true, layout: 'dashboard' },
     profile:     { view: 'profile',     title: 'My profile',     init: () => ParentPages.profile(), auth: true, layout: 'dashboard' },
     events:      { view: 'events',      title: 'Activities',     init: () => ParentPages.events(), auth: true, layout: 'dashboard' },
-    admin:       { view: 'admin',       title: 'Admin panel',    init: () => AdminPages.panel(), auth: true, role: 'admin', layout: 'dashboard' },
+    admin:       { view: 'admin',       title: 'Management',     init: () => AdminPages.panel(), auth: true, roles: ['admin', 'teacher'], layout: 'dashboard' },
     'not-found': { view: 'not-found',   title: 'Page not found' }
   },
 
@@ -63,8 +63,8 @@ const Router = {
       Utils.toast('Please log in to see that page.', 'info');
       return this.go('login');
     }
-    if (route.role && Auth.role() !== route.role) {
-      Utils.toast('Sorry, that page is only for administrators.', 'error');
+    if (route.roles && !route.roles.includes(Auth.role())) {
+      Utils.toast('You do not have permission to open that page.', 'error');
       return this.go('dashboard');
     }
     if (route.guest && Auth.isLoggedIn()) return this.go(Auth.isAdmin() ? 'admin' : 'dashboard');

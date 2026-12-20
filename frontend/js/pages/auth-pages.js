@@ -25,7 +25,6 @@ const AuthPages = {
     const errBox = document.getElementById('loginError');
     const notice = document.getElementById('loginNotice');
     this.bindPasswordToggles(form);
-    if (!CONFIG.USE_MOCK_API) document.getElementById('demoAccounts').remove();
 
     if (params.expired) {
       notice.querySelector('span').textContent = 'Your session fell asleep — please log in again.';

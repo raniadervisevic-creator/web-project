@@ -11,7 +11,7 @@ const PublicPages = {
   /** One class card (used on Home and Programs). */
   classCard(p, i) {
     const c = this.palette[i % this.palette.length];
-    const applyHref = Auth.isLoggedIn() ? `#/enrollments?new=1&program=${p.id}` : '#/register';
+    const applyHref = Auth.isParent() ? `#/enrollments?new=1&program=${p.id}` : (Auth.isLoggedIn() ? '' : '#/register');
     return `
       <div class="col-md-6 col-lg-4">
         <article class="class-card">
@@ -26,7 +26,7 @@ const PublicPages = {
               </div>
               <span class="price-pill">${p.price ? Utils.esc(p.price) + ' KM' : '[PRICE] KM'}</span>
             </div>
-            <a href="${applyHref}" class="btn btn-soft w-100">Apply for this class</a>
+            ${applyHref ? `<a href="${applyHref}" class="btn btn-soft w-100">Apply for this class</a>` : ''}
           </div>
           <div class="meta-row">
             <div class="bg-butter"><small>Age</small><strong>${Utils.esc(p.min_age)}–${Utils.esc(p.max_age)} yrs</strong></div>

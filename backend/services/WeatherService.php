@@ -28,6 +28,7 @@ class WeatherService
             'appid' => $this->config['api_key'],
         ]);
 
+        $start = microtime(true);
         $curl = curl_init($url);
         curl_setopt_array($curl, [
             CURLOPT_RETURNTRANSFER => true,
@@ -38,21 +39,22 @@ class WeatherService
         $status = curl_getinfo($curl, CURLINFO_HTTP_CODE);
         $curlError = curl_error($curl);
         curl_close($curl);
+        $ms = round((microtime(true) - $start) * 1000);
 
         // 1. no answer at all (timeout, no internet, wrong host)
         if ($body === false) {
-            Logger::error("Weather API failed: $curlError");
+            Logger::error("EXTERNAL API OpenWeatherMap no answer {$ms}ms: $curlError");
             throw new Exception(self::FRIENDLY_ERROR, 503);
         }
         // 2. an error answer (e.g. 401 = wrong API key, 429 = too many requests)
         $json = json_decode($body, true);
         if ($status !== 200 || !is_array($json)) {
             $reason = is_array($json) && isset($json['message']) ? $json['message'] : 'unknown error';
-            Logger::error("Weather API returned HTTP $status: $reason");
+            Logger::error("EXTERNAL API OpenWeatherMap $status {$ms}ms: $reason");
             throw new Exception(self::FRIENDLY_ERROR, 503);
         }
 
-        Logger::info("Weather API call OK ({$this->config['city']})");
+        Logger::info("EXTERNAL API OpenWeatherMap 200 {$ms}ms city={$this->config['city']}"); // the URL is not logged: it contains our API key
         return $this->format($json);
     }
 

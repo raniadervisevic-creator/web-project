@@ -59,6 +59,22 @@ class UserService extends BaseService
         return $this->hidePassword($this->dao->update($id, $data));
     }
 
+    /** Admins can delete users, but not their own account (they would lock themselves out) */
+    public function delete(int $id, ?array $user = null): void
+    {
+        $this->getById($id); // 404 if it doesn't exist
+        if ($user !== null && (int) $user['id'] === $id) {
+            throw new Exception('You cannot delete your own account.', 400);
+        }
+        $this->dao->delete($id);
+    }
+
+    /** Used by login: the full row, including the password hash (never sent to the client) */
+    public function getByEmailWithPassword(string $email): ?array
+    {
+        return $this->dao->getByEmail($email);
+    }
+
     private function validate(array $data): void
     {
         if (isset($data['email']) && !filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
@@ -72,7 +88,7 @@ class UserService extends BaseService
         }
     }
 
-    private function hidePassword(array $user): array
+    public function hidePassword(array $user): array
     {
         unset($user['password_hash']);
         return $user;

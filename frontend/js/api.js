@@ -1,7 +1,15 @@
 /**
- * API client — the ONLY place that talks to the backend.
- * Adds the JWT, applies a timeout, converts errors into ApiError and
- * sends the user back to the login page when the token is rejected (401).
+ * API client — the ONLY place in the frontend that talks to the backend (AJAX with fetch).
+ *
+ * For every request it:
+ *  - adds the login token:  Authorization: Bearer <token>
+ *  - sends and receives JSON
+ *  - gives up after 10 seconds
+ *  - reacts to errors in ONE place:
+ *      401 → the login is missing or expired → back to the login page
+ *      403 → "You do not have permission to do this."
+ *      0   → the backend is not running / no internet
+ * Page scripts only call Api.get / post / put / del.
  */
 class ApiError extends Error {
   constructor(message, status = 0, data = null) {
@@ -14,43 +22,47 @@ class ApiError extends Error {
 
 const Api = {
   async request(method, path, body) {
-    let status, data;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), CONFIG.REQUEST_TIMEOUT_MS);
+    const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+    const token = Auth.getToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
 
-    if (CONFIG.USE_MOCK_API) {
-      ({ status, data } = await MockApi.handle(method, path, body, Auth.getToken()));
-    } else {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), CONFIG.REQUEST_TIMEOUT_MS);
-      const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
-      const token = Auth.getToken();
-      if (token) headers.Authorization = `Bearer ${token}`;
-
-      let res;
-      try {
-        res = await fetch(CONFIG.API_BASE_URL + path, {
-          method,
-          headers,
-          body: body !== undefined ? JSON.stringify(body) : undefined,
-          signal: controller.signal
-        });
-      } catch (err) {
-        throw new ApiError(err.name === 'AbortError'
-          ? 'The server is taking too long to answer. Please try again.'
-          : 'We could not reach the server. Check your connection and try again.', 0);
-      } finally {
-        clearTimeout(timer);
-      }
-      status = res.status;
-      try { data = await res.json(); } catch { data = null; }
+    let res;
+    try {
+      res = await fetch(CONFIG.API_BASE_URL + path, {
+        method,
+        headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal: controller.signal
+      });
+    } catch (err) {
+      // status 0: no answer at all
+      throw new ApiError(err.name === 'AbortError'
+        ? 'The server is taking too long to answer. Please try again.'
+        : 'Cannot reach the server. Is the backend running?', 0);
+    } finally {
+      clearTimeout(timer);
     }
 
-    if (status === 401 && Auth.getToken()) {
+    const status = res.status;
+    let data = null;
+    try { data = await res.json(); } catch { data = null; }
+    const message = (data && (data.message || data.error)) || `Something went wrong (error ${status}).`;
+
+    // 401 with a token = our token is expired or invalid → log out and go to the login page.
+    // (401 WITHOUT a token, e.g. a wrong password on the login page, is shown by that page.)
+    if (status === 401 && token) {
       Auth.handleExpired();
-      throw new ApiError('Your session has expired. Please log in again.', 401, data);
+      throw new ApiError(message, 401, data);
+    }
+    // 403 = logged in, but not allowed
+    if (status === 403) {
+      Utils.toast(message || 'You do not have permission to do this.', 'error');
+      throw new ApiError(message, 403, data);
     }
     if (status < 200 || status >= 300) {
-      const msg = (data && (data.message || data.error)) || `Something went wrong (error ${status}).`;
-      throw new ApiError(msg, status, data);
+      throw new ApiError(message, status, data);
     }
     return data;
   },

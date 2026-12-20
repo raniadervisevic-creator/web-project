@@ -16,13 +16,14 @@ return [
         'charset' => 'utf8mb4',
     ],
 
+    // JWT (login tokens). The secret must be at least 32 random characters and never committed.
     'jwt' => [
-        'secret' => 'CHANGE_ME_TO_A_LONG_RANDOM_STRING',
+        'secret' => 'CHANGE_ME_TO_AT_LEAST_32_RANDOM_CHARACTERS',
         'issuer' => 'magicni-svijet',
-        'ttl'    => 3600,                        // seconds
+        'ttl'    => 86400,                       // seconds a token stays valid (24 hours)
     ],
 
-    
+
     'weather' => [
         'api_key'   => 'CHANGE_ME',
         'city'      => 'Sarajevo',

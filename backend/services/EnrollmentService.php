@@ -14,30 +14,67 @@ class EnrollmentService extends BaseService
         parent::__construct(new EnrollmentDao(), 'Enrollment');
     }
 
-    /** The list includes the child's and program's names */
-    public function getAll(): array
+    /** Same URL, different data: a parent sees only their own children's applications */
+    public function getAll(?array $user = null): array
     {
+        if ($user !== null && $user['role'] === Roles::PARENT) {
+            return $this->dao->getByParentId((int) $user['id']);
+        }
         return $this->dao->getAllWithNames();
     }
 
-    public function create(array $data): array
+    /** One enrollment; a parent may only open one of their own children */
+    public function getById(int $id, ?array $user = null): array
+    {
+        $enrollment = parent::getById($id); // 404 if it doesn't exist
+        $child = (new ChildDao())->getById((int) $enrollment['child_id']);
+        $this->checkOwner((int) $child['parent_id'], $user, 'applications');
+        return $enrollment;
+    }
+
+    public function create(array $data, ?array $user = null): array
     {
         $data = $this->onlyFields($data, self::FIELDS);
         $this->requireFields($data, ['child_id', 'program_id', 'start_date']);
-        $data['status'] = $data['status'] ?? 'pending'; // new applications start as pending
+
+        if ($user !== null && $user['role'] === Roles::PARENT) {
+            // a parent can only apply for their own child, and always starts as "pending"
+            $child = (new ChildDao())->getById((int) $data['child_id']);
+            if (!$child) {
+                throw new Exception('Child not found.', 400);
+            }
+            $this->checkOwner((int) $child['parent_id'], $user, 'children');
+            $data['status'] = 'pending';
+        }
+        $data['status'] = $data['status'] ?? 'pending';
+
         $this->validate($data);
+        if ($this->dao->countOpenFor((int) $data['child_id'], (int) $data['program_id']) > 0) {
+            throw new Exception('This child already has an application for this program.', 409);
+        }
         return $this->dao->insert($data);
     }
 
+    /** Only admins reach this (RoleMiddleware on the route), e.g. to approve an application */
     public function update(int $id, array $data): array
     {
-        $existing = $this->getById($id);
+        $existing = parent::getById($id);
         $data = $this->onlyFields($data, self::FIELDS);
         if (empty($data)) {
             throw new Exception('Nothing to update.', 400);
         }
         $this->validate($data + $existing);
         return $this->dao->update($id, $data);
+    }
+
+    /** Admins can delete any application; a parent can only cancel their own while it is pending */
+    public function delete(int $id, ?array $user = null): void
+    {
+        $enrollment = $this->getById($id, $user); // 404 or 403
+        if ($user !== null && $user['role'] === Roles::PARENT && $enrollment['status'] !== 'pending') {
+            throw new Exception('Only pending applications can be cancelled.', 403);
+        }
+        $this->dao->delete($id);
     }
 
     private function validate(array $data): void
