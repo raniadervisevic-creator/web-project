@@ -34,7 +34,6 @@ document.addEventListener('DOMContentLoaded', () => {
   if (Auth.isLoggedIn()) Auth.startExpiryWatch();
   Auth.updateNav();
 
-  if (CONFIG.USE_MOCK_API) console.info('%c[Magični Svijet] Running with the MOCK API (js/mock-api.js). Set USE_MOCK_API=false in js/config.js to use the real backend.', 'color:#7B2CBF;font-weight:bold');
 
   Router.start();
 });

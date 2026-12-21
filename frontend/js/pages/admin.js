@@ -1,7 +1,9 @@
 /**
- * Admin panel — full CRUD for the 5 entities:
- * Programs, Enrollments, Events, Children, Users.
- * Each tab is one CrudTable bound to its REST endpoint.
+ * Management panel.
+ *  - Admins: full CRUD for Programs, Enrollments, Events, Children, Users, and the contact Messages.
+ *  - Teachers: only the Events tab, and they can add and edit events but not delete them.
+ * Each tab is one CrudTable bound to its REST endpoint. Hiding tabs is only for looks:
+ * the backend answers 403 if somebody tries anyway.
  */
 const AdminPages = {
   programOptions: async () => (await Api.get('/programs')).map(p => ({ value: p.id, label: p.name })),
@@ -23,8 +25,8 @@ const AdminPages = {
         { name: 'teacher', label: 'Teacher' },
         { name: 'min_age', label: 'Min age', type: 'number', required: true, min: 0, max: 7, col: 'col-md-3' },
         { name: 'max_age', label: 'Max age', type: 'number', required: true, min: 1, max: 7, col: 'col-md-3' },
-        { name: 'price', label: 'Price (KM / month)', type: 'number', min: 0, col: 'col-md-3' },
-        { name: 'capacity', label: 'Capacity', type: 'number', min: 1, col: 'col-md-3' },
+        { name: 'price', label: 'Price (KM / month)', type: 'number', required: true, min: 0, col: 'col-md-3' },
+        { name: 'capacity', label: 'Capacity', type: 'number', required: true, min: 1, col: 'col-md-3' },
         { name: 'schedule', label: 'Schedule', help: 'e.g. Mon–Fri, 07:30–16:00' },
         { name: 'image', label: 'Picture', type: 'select', required: true, options: [
           { value: 'class-toddler.svg', label: 'Toddler with a flower' },
@@ -59,6 +61,7 @@ const AdminPages = {
 
     events: () => ({
       endpoint: '/events', singular: 'event', nameOf: r => `“${r.title}”`,
+      canDelete: Auth.isAdmin(),
       columns: [
         { label: 'Title', render: r => `<span class="fw-bold">${Utils.esc(r.title)}</span>` },
         { label: 'Date', render: r => Utils.formatDate(r.event_date) },
@@ -109,6 +112,19 @@ const AdminPages = {
           { value: 'parent', label: 'Parent' }, { value: 'teacher', label: 'Teacher' }, { value: 'admin', label: 'Admin' }] },
         { name: 'password', label: 'Password', type: 'password', required: true, minlength: 8, invalid: 'At least 8 characters.' }
       ]
+    }),
+
+    inquiries: () => ({
+      endpoint: '/inquiries', singular: 'message', nameOf: r => `the message from ${r.name}`,
+      emptyText: 'No messages yet.',
+      canCreate: false, canEdit: false,
+      columns: [
+        { label: 'Received', render: r => Utils.formatDate(r.created_at) },
+        { label: 'From', render: r => `<span class="fw-bold">${Utils.esc(r.name)}</span><br><span class="small">${Utils.esc(r.email)}</span>` },
+        { label: 'About', render: r => Utils.esc([r.child_name, r.program].filter(Boolean).join(' · ') || '—') },
+        { label: 'Message', render: r => `<span class="small">${Utils.esc(r.message)}</span>` }
+      ],
+      fields: []
     })
   },
 
@@ -134,6 +150,8 @@ const AdminPages = {
       const btn = e.target.closest('[data-tab]');
       if (btn) show(btn.dataset.tab);
     });
-    show('programs');
+    // open the first tab this user is allowed to see (admins: Programs, teachers: Events)
+    const first = [...document.querySelectorAll('#adminTabs li')].find(li => !li.classList.contains('d-none'));
+    show(first.querySelector('[data-tab]').dataset.tab);
   }
 };

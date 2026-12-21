@@ -5,12 +5,22 @@ info:
   description: |
     REST API of the Magični Svijet kindergarten application (FlightPHP + MySQL).
     Every endpoint returns JSON. Errors look like `{"message": "..."}`.
-    Authentication (JWT) will be added in Milestone 4.
+    **Authentication:** log in with `POST /auth/login` (or register with `POST /auth/register`).
+    The answer contains a JWT `token`. Send it on every other request as
+    `Authorization: Bearer <token>` (in Swagger UI: the **Authorize** button).
+    A missing, changed or expired token gives **401**; a valid token whose role is not
+    allowed gives **403**. Roles: `admin`, `teacher`, `parent`.
+    Each endpoint's description says who may use it.
 servers:
   - url: http://localhost:8080
     description: Local (PHP built-in server)
 
+security:
+  - bearerAuth: []
+
 tags:
+  - name: Auth
+    description: Register, log in, own profile
   - name: Users
   - name: Children
   - name: Programs
@@ -18,24 +28,124 @@ tags:
   - name: Events
   - name: Weather
     description: External API (OpenWeatherMap)
+  - name: Inquiries
+    description: Contact form and newsletter (public), read by the admin
 
 paths:
+  # ---------------- AUTH ----------------
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Create a parent account and log in
+      security: []
+      description: 'Public. Every new account is a parent — a "role" sent in the body is ignored. The password is stored hashed.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [first_name, last_name, email, password]
+              properties:
+                first_name: { type: string, example: Lejla }
+                last_name: { type: string, example: Begić }
+                email: { type: string, example: lejla@example.com }
+                phone: { type: string, example: '+387 61 000 000' }
+                password: { type: string, example: Secret123 }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in and get a JWT
+      security: []
+      description: 'Public. A wrong password and an unknown email give the same answer, so nobody can find out which emails have an account.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, example: parent@magicnisvijet.ba }
+                password: { type: string, example: Parent123! }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: Wrong email or password
+          content: { application/json: { schema: { $ref: '#/components/schemas/Message' }, example: { message: 'Wrong email or password.' } } }
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: The logged-in user's own profile
+      description: Any logged-in user.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      tags: [Auth]
+      summary: Update own name and phone
+      description: 'Any logged-in user. Only first_name, last_name and phone can be changed here (not email or role).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                first_name: { type: string }
+                last_name: { type: string }
+                phone: { type: string }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/password:
+    put:
+      tags: [Auth]
+      summary: Change own password
+      description: Any logged-in user. The current password must be correct.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string }
+                new_password: { type: string }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Message' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
   # ---------------- USERS ----------------
   /users:
     get:
       tags: [Users]
       summary: List all users
+      description: 'Admin only.'
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/User' } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/ServerError' }
     post:
       tags: [Users]
       summary: Create a user (the password is stored hashed)
+      description: 'Admin only.'
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/UserInput' } } }
       responses:
         '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '409': { $ref: '#/components/responses/Conflict' }
   /users/{id}:
@@ -43,25 +153,34 @@ paths:
     get:
       tags: [Users]
       summary: Get one user
+      description: 'Admin only.'
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [Users]
       summary: Update a user (send only the fields to change)
+      description: 'Admin only.'
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/UserInput' } } }
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
     delete:
       tags: [Users]
       summary: Delete a user (their children are deleted too)
+      description: 'Admin only. An admin cannot delete their own account (400).'
       responses:
         '200': { $ref: '#/components/responses/Deleted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   # ---------------- CHILDREN ----------------
@@ -69,40 +188,54 @@ paths:
     get:
       tags: [Children]
       summary: List all children
+      description: 'Any logged-in user. A parent gets only their own children; teacher and admin get all children.'
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Child' } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [Children]
       summary: Add a child
+      description: 'Admin or parent. For a parent, parent_id is always taken from the token.'
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/ChildInput' } } }
       responses:
         '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Child' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '400': { $ref: '#/components/responses/BadRequest' }
   /children/{id}:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     get:
       tags: [Children]
       summary: Get one child
+      description: 'Any logged-in user. A parent gets 403 for a child that is not theirs.'
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Child' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [Children]
       summary: Update a child
+      description: 'Admin or parent (own child only; a parent cannot change parent_id).'
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/ChildInput' } } }
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Child' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
       tags: [Children]
       summary: Delete a child (their enrollments are deleted too)
+      description: 'Admin or parent (own child only).'
       responses:
         '200': { $ref: '#/components/responses/Deleted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   # ---------------- PROGRAMS ----------------
@@ -110,40 +243,53 @@ paths:
     get:
       tags: [Programs]
       summary: List all programs (classes)
+      security: []
+      description: 'Public — no token needed.'
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Program' } } } } }
     post:
       tags: [Programs]
       summary: Create a program
+      description: 'Admin only.'
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/ProgramInput' } } }
       responses:
         '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Program' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '400': { $ref: '#/components/responses/BadRequest' }
   /programs/{id}:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     get:
       tags: [Programs]
       summary: Get one program
+      security: []
+      description: 'Public — no token needed.'
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Program' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [Programs]
       summary: Update a program
+      description: 'Admin only.'
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/ProgramInput' } } }
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Program' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
       tags: [Programs]
       summary: Delete a program (not allowed while it has enrollments)
+      description: 'Admin only.'
       responses:
         '200': { $ref: '#/components/responses/Deleted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
@@ -152,40 +298,54 @@ paths:
     get:
       tags: [Enrollments]
       summary: List all enrollments with child and program names
+      description: 'Any logged-in user. A parent gets only applications for their own children.'
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Enrollment' } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [Enrollments]
       summary: Apply for a program (status starts as pending; the child's age must fit the program)
+      description: 'Admin or parent (own child only). For a parent the status is always pending. 409 if the child already applied for this program.'
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/EnrollmentInput' } } }
       responses:
         '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Enrollment' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '400': { $ref: '#/components/responses/BadRequest' }
   /enrollments/{id}:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     get:
       tags: [Enrollments]
       summary: Get one enrollment
+      description: 'Any logged-in user. A parent gets 403 for an application that is not theirs.'
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Enrollment' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [Enrollments]
       summary: Update an enrollment, e.g. change the status to approved
+      description: 'Admin only (approve / reject).'
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/EnrollmentInput' } } }
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Enrollment' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
       tags: [Enrollments]
       summary: Delete an enrollment
+      description: 'Admin, or parent cancelling their own application while it is still pending.'
       responses:
         '200': { $ref: '#/components/responses/Deleted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   # ---------------- EVENTS ----------------
@@ -193,46 +353,61 @@ paths:
     get:
       tags: [Events]
       summary: List all events with the program name
+      description: 'Any logged-in user.'
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Event' } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [Events]
       summary: Create an event (leave program_id empty for all groups)
+      description: 'Admin or teacher.'
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/EventInput' } } }
       responses:
         '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Event' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '400': { $ref: '#/components/responses/BadRequest' }
   /events/upcoming:
     get:
       tags: [Events]
       summary: Events from today onwards
+      description: 'Any logged-in user.'
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Event' } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /events/{id}:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     get:
       tags: [Events]
       summary: Get one event
+      description: 'Any logged-in user.'
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Event' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [Events]
       summary: Update an event
+      description: 'Admin or teacher.'
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/EventInput' } } }
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Event' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
       tags: [Events]
       summary: Delete an event
+      description: 'Admin only.'
       responses:
         '200': { $ref: '#/components/responses/Deleted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   # ---------------- WEATHER (external API) ----------------
@@ -240,7 +415,9 @@ paths:
     get:
       tags: [Weather]
       summary: Current weather in Sarajevo from OpenWeatherMap
+      security: []
       description: |
+        Public — no token needed.
         The backend calls OpenWeatherMap with the API key from the config file and a timeout.
         If the call fails, the failure is written to logs/error.log and a friendly 503 message is returned.
       responses:
@@ -249,7 +426,68 @@ paths:
           description: The weather service is unavailable
           content: { application/json: { schema: { $ref: '#/components/schemas/Message' }, example: { message: 'Our weather moon is taking a nap — please check back soon!' } } }
 
+  # ---------------- INQUIRIES (contact form + newsletter) ----------------
+  /inquiries:
+    post:
+      tags: [Inquiries]
+      summary: Send the contact form
+      security: []
+      description: Public.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, message]
+              properties:
+                name: { type: string, example: Selma Kovač }
+                email: { type: string, example: selma@example.com }
+                child_name: { type: string, example: Hana }
+                program: { type: string, example: Sunny Explorers }
+                message: { type: string, example: 'Can we visit next week?' }
+      responses:
+        '201': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/Message' }, example: { message: 'Thank you! We will get back to you soon.' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    get:
+      tags: [Inquiries]
+      summary: List all messages, newest first
+      description: Admin only.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Inquiry' } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /inquiries/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    delete:
+      tags: [Inquiries]
+      summary: Delete a message
+      description: Admin only.
+      responses:
+        '200': { $ref: '#/components/responses/Deleted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /newsletter:
+    post:
+      tags: [Inquiries]
+      summary: Sign up for the newsletter
+      security: []
+      description: Public.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, example: mama@example.com } } } } }
+      responses:
+        '201': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/Message' }, example: { message: 'You are on the list!' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
   parameters:
     Id:
       name: id
@@ -270,6 +508,12 @@ components:
     Conflict:
       description: Conflict with existing data
       content: { application/json: { schema: { $ref: '#/components/schemas/Message' }, example: { message: 'An account with this email already exists.' } } }
+    Unauthorized:
+      description: No token, or the token is changed or expired
+      content: { application/json: { schema: { $ref: '#/components/schemas/Message' }, example: { message: 'Missing authentication token.' } } }
+    Forbidden:
+      description: Logged in, but this role (or this user) is not allowed to do this
+      content: { application/json: { schema: { $ref: '#/components/schemas/Message' }, example: { message: 'You do not have permission to do this.' } } }
     ServerError:
       description: Unexpected server error (details only in logs/error.log)
       content: { application/json: { schema: { $ref: '#/components/schemas/Message' } } }
@@ -278,6 +522,23 @@ components:
     Message:
       type: object
       properties: { message: { type: string } }
+
+    AuthResult:
+      type: object
+      properties:
+        token: { type: string, description: 'JWT — send as Authorization: Bearer <token>' }
+        user: { $ref: '#/components/schemas/User' }
+
+    Inquiry:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string }
+        child_name: { type: string, nullable: true }
+        program: { type: string, nullable: true }
+        message: { type: string }
+        created_at: { type: string }
 
     User:
       type: object

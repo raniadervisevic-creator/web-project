@@ -7,8 +7,7 @@ const ParentPages = {
   layout() {
     const user = Auth.getUser() || {};
     document.getElementById('sideName').textContent = `${user.first_name || ''} ${user.last_name || ''}`.trim() || 'Friend';
-    document.getElementById('sideRole').textContent = user.role === 'admin' ? 'Administrator' : 'Parent account';
-    document.getElementById('sideAvatar').textContent = Utils.initials(user.first_name, user.last_name);
+    document.getElementById('sideRole').textContent = { admin: 'Administrator', teacher: 'Teacher account', parent: 'Parent account' }[user.role] || '';    document.getElementById('sideAvatar').textContent = Utils.initials(user.first_name, user.last_name);
     document.getElementById('sideLogout').addEventListener('click', () => Auth.logout());
     Weather.renderMini(document.getElementById('sideWeather'));
   },
@@ -42,7 +41,7 @@ const ParentPages = {
     const inWeek = new Date(today); inWeek.setDate(inWeek.getDate() + 7);
     const upcoming = events.filter(ev => new Date(ev.event_date) >= today);
 
-    document.getElementById('statProfile').textContent = user.role === 'admin' ? 'Administrator' : 'Verified parent';
+    document.getElementById('statProfile').textContent = { admin: 'Administrator', teacher: 'Teacher', parent: 'Parent' }[user.role] || '—';
     document.getElementById('statChildren').textContent = children.length;
     document.getElementById('statPending').textContent = enrollments.filter(e => e.status === 'pending').length;
     document.getElementById('statEvents').textContent = upcoming.filter(ev => new Date(ev.event_date) <= inWeek).length;
@@ -82,8 +81,10 @@ const ParentPages = {
   },
 
   children() {
-    const isAdmin = Auth.isAdmin();
+    // parents manage their own children; admins can too; teachers can only look
+    const canChange = Auth.hasRole('admin', 'parent');
     new CrudTable({
+      canCreate: canChange, canEdit: canChange, canDelete: canChange,
       container: document.getElementById('childrenTable'),
       endpoint: '/children',
       singular: 'child',
@@ -93,7 +94,7 @@ const ParentPages = {
         { label: 'Name', render: r => `<span class="fw-bold">${Utils.esc(r.first_name)} ${Utils.esc(r.last_name)}</span>` },
         { label: 'Age', render: r => `${Utils.esc(r.age ?? '?')} yrs` },
         { label: 'Date of birth', render: r => Utils.formatDate(r.date_of_birth) },
-        ...(isAdmin ? [{ label: 'Parent', key: 'parent_name' }] : []),
+        ...(Auth.isStaff() ? [{ label: 'Parent', key: 'parent_name' }] : []),
         { label: 'Notes', render: r => `<span class="small">${Utils.esc(r.notes || '—')}</span>` }
       ],
       fields: [
@@ -124,7 +125,7 @@ const ParentPages = {
             <td>${Utils.formatDate(e.start_date)}</td>
             <td>${Utils.formatDate(e.created_at)}</td>
             <td>${Utils.statusBadge(e.status)}</td>
-            <td class="text-end">${e.status === 'pending'
+            <td class="text-end">${e.status === 'pending' && Auth.isParent()
               ? `<button class="btn btn-sm btn-danger-soft" data-cancel="${e.id}" data-name="${Utils.esc(e.child_name)} – ${Utils.esc(e.program_name)}"><i class="bi bi-x-lg me-1"></i>Cancel</button>`
               : ''}</td>
           </tr>`).join('')
@@ -237,14 +238,14 @@ const ParentPages = {
   async events() {
     const listEl = document.getElementById('eventList');
     const toggle = document.getElementById('onlyMine');
-    const isAdmin = Auth.isAdmin();
+    const isStaff = Auth.isStaff();
     const [events, enrollments] = await Promise.all([Api.get('/events'), Api.get('/enrollments')]);
     if (Router.current !== 'events') return;
     const myPrograms = new Set(enrollments.filter(e => e.status !== 'rejected').map(e => e.program_id));
     const today = new Date(); today.setHours(0, 0, 0, 0);
 
     const render = () => {
-      const onlyMine = !isAdmin && toggle && toggle.checked;
+      const onlyMine = !isStaff && toggle && toggle.checked;
       const shown = events.filter(ev => !onlyMine || ev.program_id === null || myPrograms.has(ev.program_id));
       listEl.innerHTML = shown.length ? shown.map((ev, i) => {
         const past = new Date(ev.event_date) < today;

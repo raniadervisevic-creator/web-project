@@ -8,6 +8,7 @@ CREATE DATABASE IF NOT EXISTS magicni_svijet
 USE magicni_svijet;
 
 -- drop in reverse order of dependencies so the file can be re-imported
+DROP TABLE IF EXISTS inquiries;
 DROP TABLE IF EXISTS events;
 DROP TABLE IF EXISTS enrollments;
 DROP TABLE IF EXISTS children;
@@ -80,6 +81,17 @@ CREATE TABLE events (
     REFERENCES programs(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
+-- ---------- 6. inquiries (contact form messages and newsletter sign-ups) ----------
+CREATE TABLE inquiries (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  name       VARCHAR(100) NOT NULL,
+  email      VARCHAR(100) NOT NULL,
+  child_name VARCHAR(100),
+  program    VARCHAR(100),
+  message    TEXT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
 -- =========================================================
 -- Sample data
 -- Passwords (hashed with PHP password_hash):
@@ -115,3 +127,6 @@ INSERT INTO events (program_id, title, description, event_date, location) VALUES
 (NULL, 'Pajama story night',     'Bedtime stories and warm milk.',       '2027-01-16', 'Moon room'),
 (3,    'Planetarium field trip', 'Signed permission slip needed.',       '2027-01-21', 'Planetarium'),
 (1,    'Music morning',          'Shakers, drums and singing together.', '2027-01-25', 'Story & music room');
+
+INSERT INTO inquiries (name, email, child_name, program, message) VALUES
+('Selma Kovač', 'selma@example.com', 'Adna', 'Toddler Bloom', 'Hello! Do you still have places for a 2-year-old in January?');

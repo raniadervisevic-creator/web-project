@@ -1,15 +1,17 @@
-<!-- ===================== ADMIN PANEL (role: admin) ===================== -->
+<!-- ===================== MANAGEMENT (admins: everything, teachers: events) ===================== -->
 <div>
-  <h1 class="m-0" style="font-size:clamp(2rem,3.4vw,2.7rem)">Admin panel</h1>
-  <p class="m-0">Manage everything in one place: classes, events, applications, families and accounts.</p>
+  <h1 class="m-0" style="font-size:clamp(2rem,3.4vw,2.7rem)">Management</h1>
+  <p class="m-0 admin-only d-none">Manage everything in one place: classes, events, applications, families, accounts and messages.</p>
+  <p class="m-0 teacher-only d-none">Add and update the events for the groups.</p>
 </div>
 
 <ul class="nav nav-pills nav-pills-soft" id="adminTabs" role="tablist">
-  <li class="nav-item" role="presentation"><button class="nav-link active" data-tab="programs" role="tab" aria-selected="true"><i class="bi bi-stars me-1"></i>Programs</button></li>
-  <li class="nav-item" role="presentation"><button class="nav-link" data-tab="enrollments" role="tab" aria-selected="false"><i class="bi bi-journal-check me-1"></i>Enrollments</button></li>
+  <li class="nav-item admin-only d-none" role="presentation"><button class="nav-link" data-tab="programs" role="tab" aria-selected="true"><i class="bi bi-stars me-1"></i>Programs</button></li>
+  <li class="nav-item admin-only d-none" role="presentation"><button class="nav-link" data-tab="enrollments" role="tab" aria-selected="false"><i class="bi bi-journal-check me-1"></i>Enrollments</button></li>
   <li class="nav-item" role="presentation"><button class="nav-link" data-tab="events" role="tab" aria-selected="false"><i class="bi bi-calendar-heart me-1"></i>Events</button></li>
-  <li class="nav-item" role="presentation"><button class="nav-link" data-tab="children" role="tab" aria-selected="false"><i class="bi bi-emoji-smile me-1"></i>Children</button></li>
-  <li class="nav-item" role="presentation"><button class="nav-link" data-tab="users" role="tab" aria-selected="false"><i class="bi bi-people me-1"></i>Users</button></li>
+  <li class="nav-item admin-only d-none" role="presentation"><button class="nav-link" data-tab="children" role="tab" aria-selected="false"><i class="bi bi-emoji-smile me-1"></i>Children</button></li>
+  <li class="nav-item admin-only d-none" role="presentation"><button class="nav-link" data-tab="users" role="tab" aria-selected="false"><i class="bi bi-people me-1"></i>Users</button></li>
+  <li class="nav-item admin-only d-none" role="presentation"><button class="nav-link" data-tab="inquiries" role="tab" aria-selected="false"><i class="bi bi-envelope-heart me-1"></i>Messages</button></li>
 </ul>
 
 <div id="adminPane"></div>

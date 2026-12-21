@@ -3,6 +3,7 @@
     "description": "REST API for the Magicni Svijet kindergarten app",
     "require": {
         "php": ">=8.0",
-        "flightphp/core": "^3.19"
+        "flightphp/core": "^3.19",
+        "firebase/php-jwt": "^7.0"
     }
 }

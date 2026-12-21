@@ -7,6 +7,8 @@
  *   400 = bad input, 404 = not found, 409 = conflict (e.g. email already used).
  * The error handler in index.php turns them into JSON responses.
  */
+require_once __DIR__ . '/../config/Roles.php';
+
 class BaseService
 {
     protected $dao;
@@ -37,6 +39,23 @@ class BaseService
     {
         $this->getById($id); // 404 if it doesn't exist
         $this->dao->delete($id);
+    }
+
+    /**
+     * OWNERSHIP: "Is this object yours?"
+     * Parents may only touch their own data. $ownerId is the parent_id stored in the database,
+     * $currentUser is the user from the token. Admins and teachers are not limited here
+     * (what each role may call at all is decided by RoleMiddleware on the route).
+     * A null user means "called without a login", e.g. from the test script.
+     */
+    protected function checkOwner(int $ownerId, ?array $currentUser, string $what): void
+    {
+        if ($currentUser === null || $currentUser['role'] !== Roles::PARENT) {
+            return;
+        }
+        if ($ownerId !== (int) $currentUser['id']) {
+            throw new Exception("You can only access your own $what.", 403);
+        }
     }
 
     // ---------- validation helpers ----------

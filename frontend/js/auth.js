@@ -27,12 +27,20 @@ const Auth = {
 
   isLoggedIn() { return !!this.getToken() && !this.isTokenExpired(); },
 
+  /**
+   * The role is read from the middle part of the token: { user: { id, email, role, ... }, exp }.
+   * The browser can READ it (to show the right buttons), but only the backend can check
+   * that nobody changed it. Hiding a button is only for looks — the backend's 403 is the real lock.
+   */
   role() {
     const p = this.isLoggedIn() && this.decodeToken(this.getToken());
-    return p ? p.role : null;
+    return p && p.user ? p.user.role : null;
   },
 
+  hasRole(...roles) { return roles.includes(this.role()); },
   isAdmin() { return this.role() === 'admin'; },
+  isParent() { return this.role() === 'parent'; },
+  isStaff() { return this.hasRole('admin', 'teacher'); },
 
   save(token, user) {
     try {
@@ -89,11 +97,16 @@ const Auth = {
   /** Show/hide navbar items depending on login state and role. */
   updateNav() {
     const logged = this.isLoggedIn();
-    const admin = this.isAdmin();
+    // CSS classes in the HTML decide who sees what:
+    //   guest-only  → not logged in      auth-only   → anybody logged in
+    //   parent-only → parents            staff-only  → admins and teachers
+    //   admin-only  → admins            teacher-only → teachers
     document.querySelectorAll('.guest-only').forEach(el => el.classList.toggle('d-none', logged));
     document.querySelectorAll('.auth-only').forEach(el => el.classList.toggle('d-none', !logged));
-    document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('d-none', !admin));
-    document.querySelectorAll('.parent-only').forEach(el => el.classList.toggle('d-none', !logged || admin));
+    document.querySelectorAll('.parent-only').forEach(el => el.classList.toggle('d-none', !this.isParent()));
+    document.querySelectorAll('.staff-only').forEach(el => el.classList.toggle('d-none', !this.isStaff()));
+    document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('d-none', !this.isAdmin()));
+    document.querySelectorAll('.teacher-only').forEach(el => el.classList.toggle('d-none', this.role() !== 'teacher'));
     const user = this.getUser();
     if (logged && user) {
       document.getElementById('navUserName').textContent = user.first_name;

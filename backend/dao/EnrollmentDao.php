@@ -30,6 +30,17 @@ class EnrollmentDao extends BaseDao
         return (int) $stmt->fetchColumn();
     }
 
+    /** How many applications (not rejected) a child already has for a program — to stop duplicates */
+    public function countOpenFor(int $childId, int $programId): int
+    {
+        $stmt = $this->db->prepare(
+            "SELECT COUNT(*) FROM enrollments
+             WHERE child_id = :child_id AND program_id = :program_id AND status <> 'rejected'"
+        );
+        $stmt->execute(['child_id' => $childId, 'program_id' => $programId]);
+        return (int) $stmt->fetchColumn();
+    }
+
     /** Enrollments of all children that belong to one parent */
     public function getByParentId(int $parentId): array
     {
